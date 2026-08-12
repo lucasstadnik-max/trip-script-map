@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Buenos Aires &amp; Colônia — Mapa do Roteiro</title>
+<style>
+  :root{
+    --bg:#0C1524; --water:#0A1120; --land:#141E2D; --park:#16302B;
+    --road:#243149; --road2:#33455F; --panel:#111A28; --panel2:#16202F; --border:#233047;
+    --txt:#F3F6FA; --dim:#9FB0C6; --hood:#8B9DB5; --gold:#D8A24A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  #app{display:flex;height:100vh;width:100vw}
+
+  /* ---------- map stage ---------- */
+  #stage{flex:1;position:relative;overflow:hidden;background:var(--water);cursor:grab;touch-action:none}
+  #stage.drag{cursor:grabbing}
+  #base{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #pins{position:absolute;inset:0;pointer-events:none}
+
+  .pin{
+    position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;
+    border:2.5px solid #0C1524;box-shadow:0 2px 10px rgba(0,0,0,.6);
+    cursor:pointer;pointer-events:auto;transition:transform .14s;
+  }
+  .pin.home{
+    width:36px;height:36px;margin:-18px 0 0 -18px;
+    box-shadow:0 0 0 3px rgba(216,162,74,.22),0 2px 12px rgba(0,0,0,.65);
+  }
+  .pin:hover{transform:scale(1.15)}
+  .pin.on{transform:scale(1.22);box-shadow:0 0 0 4px rgba(255,255,255,.14),0 2px 10px rgba(0,0,0,.6)}
+
+  /* ---------- controls ---------- */
+  #ctl{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:6px;z-index:20}
+  .cbtn{
+    width:34px;height:34px;border-radius:9px;border:1px solid var(--border);background:var(--panel);
+    color:var(--txt);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  }
+  .cbtn:hover{background:var(--panel2)}
+  #credit{position:absolute;right:8px;bottom:6px;font-size:9.5px;color:#4E5C72;z-index:20}
+
+  /* ---------- popup ---------- */
+  #pop{
+    position:absolute;z-index:30;width:272px;background:var(--panel);border:1px solid var(--border);
+    border-radius:14px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.65);display:none;
+  }
+  #pop.show{display:block}
+  #close{
+    position:absolute;right:6px;top:6px;z-index:6;width:26px;height:26px;border:none;border-radius:50%;
+    background:rgba(8,14,24,.72);color:#fff;font-size:15px;cursor:pointer;line-height:1;
+  }
+  #close:hover{background:rgba(8,14,24,.95)}
+  .car{position:relative;width:100%;height:158px;background:var(--panel2);overflow:hidden}
+  .slides{display:flex;height:100%;transition:transform .32s cubic-bezier(.4,0,.2,1)}
+  .slide{min-width:100%;height:100%;background-size:cover;background-position:center}
+  .slide img{width:100%;height:100%;object-fit:cover;display:block}
+  .retry{
+    margin-top:4px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);
+    background:var(--panel);color:var(--dim);font-size:11px;cursor:pointer;
+  }
+  .retry:hover{color:var(--txt);border-color:#33455F}
+  .ph{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:7px;color:#7F91AA;font-size:11.5px;text-align:center;padding:0 22px;line-height:1.4}
+  .ph svg{opacity:.5}
+  .arw{position:absolute;top:50%;transform:translateY(-50%);width:27px;height:27px;border-radius:50%;
+    border:none;background:rgba(8,14,24,.72);color:#fff;cursor:pointer;display:flex;align-items:center;
+    justify-content:center;font-size:15px;z-index:3}
+  .arw:hover{background:rgba(8,14,24,.95)}
+  .arw.l{left:7px}.arw.r{right:7px}
+  .dots{position:absolute;bottom:8px;left:0;right:0;display:flex;gap:5px;justify-content:center;z-index:3}
+  .dt{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.4);cursor:pointer;transition:.18s}
+  .dt.on{background:#fff;width:16px;border-radius:3px}
+  .body{padding:13px 15px 15px}
+  .badge{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.7px;padding:3px 8px;
+    border-radius:999px;margin-bottom:7px;color:#fff}
+  .body h3{font-size:15px;font-weight:700;margin-bottom:5px;line-height:1.25}
+  .body p{font-size:12.2px;color:var(--dim);line-height:1.5}
+  .meta{margin-top:9px;padding-top:9px;border-top:1px solid var(--border);font-size:11px;color:#7F91AA;
+    display:flex;gap:7px;line-height:1.45}
+  .meta b{color:var(--gold)}
+
+  /* ---------- sidebar ---------- */
+  #side{width:330px;flex:0 0 330px;background:var(--panel);border-left:1px solid var(--border);
+    display:flex;flex-direction:column}
+  .head{padding:18px 18px 12px;border-bottom:1px solid var(--border)}
+  .head h1{font-size:19px;font-weight:700}
+  .head p{font-size:12px;color:var(--dim);margin-top:4px}
+  .tabs{display:flex;gap:8px;padding:12px 18px 10px}
+  .tab{flex:1;padding:9px 6px;border-radius:999px;border:1px solid var(--border);background:var(--panel2);
+    color:var(--dim);font-size:12.5px;font-weight:600;cursor:pointer;transition:.18s}
+  .tab:hover{color:var(--txt);border-color:#33455F}
+  .tab.on{background:var(--gold);color:#1A1206;border-color:var(--gold)}
+  .legend{flex:1;overflow-y:auto;padding:6px 12px 22px}
+  .legend::-webkit-scrollbar{width:8px}
+  .legend::-webkit-scrollbar-thumb{background:#243149;border-radius:8px}
+  .daygrp{margin:12px 0 4px;padding:0 6px}
+  .dayhead{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+  .dot{width:11px;height:11px;border-radius:50%;flex:0 0 11px}
+  .dayhead span{font-size:12.5px;font-weight:700}
+  .item{display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:9px;cursor:pointer;
+    transition:.15s;margin-bottom:2px}
+  .item:hover{background:var(--panel2)}
+  .item.active{background:#1D2839}
+  .num{width:23px;height:23px;flex:0 0 23px;border-radius:50%;display:flex;align-items:center;
+    justify-content:center;font-size:11px;font-weight:700;color:#fff}
+  .item .nm{font-size:12.6px;color:var(--dim);line-height:1.3}
+  .item:hover .nm,.item.active .nm{color:var(--txt)}
+  .foot{padding:11px 18px;border-top:1px solid var(--border);font-size:10.5px;color:#6C7C93;line-height:1.5}
+
+  #burger{display:none;position:absolute;z-index:25;top:12px;right:12px;background:var(--panel);
+    border:1px solid var(--border);color:var(--txt);border-radius:10px;padding:9px 13px;
+    font-size:12.5px;font-weight:600;cursor:pointer}
+  .grip{display:none}
+  @media (max-width:820px){
+    #app{flex-direction:column}
+    #burger{display:block}
+    #side{position:absolute;z-index:24;inset:auto 0 0 0;width:100%;flex:none;height:56vh;
+      border-left:none;border-top:1px solid var(--border);border-radius:16px 16px 0 0;
+      transform:translateY(calc(100% - 52px));transition:transform .28s}
+    #side.open{transform:translateY(0)}
+    .grip{display:block;width:38px;height:4px;border-radius:3px;background:#33455F;margin:9px auto 2px;cursor:pointer}
+    .head{padding:6px 18px 10px}.head h1{font-size:16px}.head p{display:none}
+    #pop{width:250px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <svg id="base"></svg>
+    <div id="pins"></div>
+    <div id="ctl">
+      <button class="cbtn" id="zin">+</button>
+      <button class="cbtn" id="zout">−</button>
+      <button class="cbtn" id="zres" title="Centralizar">⌂</button>
+    </div>
+    <div id="credit">Mapa esquemático · ilustrativo</div>
+    <div id="pop"><button id="close">×</button><div id="popin"></div></div>
+  </div>
+  <button id="burger">Roteiro ▲</button>
+  <aside id="side">
+    <div class="grip" id="grip"></div>
+    <div class="head">
+      <h1>Buenos Aires &amp; Colônia</h1>
+      <p>27/08 – 01/09 · Toque num ponto para ver as fotos</p>
+    </div>
+    <div class="tabs">
+      <button class="tab on" data-city="ba">Buenos Aires</button>
+      <button class="tab" data-city="col">Colônia</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="foot">Fotos carregadas da Wikipédia quando há internet</div>
+  </aside>
+</div>
+
+<script>
+/* ============ dados ============ */
+const DAYS={
+  1:{c:'#D8A24A',label:'Dia 1 · Chegada (27/08)'},
+  2:{c:'#C1584A',label:'Dia 2 · Centro Histórico (28/08)'},
+  3:{c:'#3E8E8A',label:'Dia 3 · Travessia p/ Colônia (29/08)'},
+  4:{c:'#7FA65C',label:'Dia 4 · Colônia + San Telmo (30/08)'},
+  5:{c:'#9165A8',label:'Dia 5 · Centro, Recoleta, Palermo (31/08)'},
+  6:{c:'#5A7DA8',label:'Dia 6 · Partida (01/09)'}
+};
+
+const PLACES={
+ ba:[
+  {n:1,d:1,name:'Airbnb (base)',lat:-34.6155556,lng:-58.3850622,icon:'home',
+   note:'México 1338, Monserrat — divisa com San Telmo. Base dos 6 dias.',
+   meta:'Check-in a partir das 14h · anfitrião Hugo',wiki:['Monserrat (Buenos Aires)']},
+  {n:2,d:2,name:'Cabildo',lat:-34.6087606,lng:-58.3737851,
+   note:'Prédio colonial na Plaza de Mayo, hoje museu nacional.',
+   meta:'Qua–dom, 10h30–18h · entrada gratuita',wiki:['Cabildo de Buenos Aires']},
+  {n:3,d:2,name:'Casa Rosada',lat:-34.608181,lng:-58.3705941,
+   note:'Palácio presidencial rosa, o cartão-postal da Plaza de Mayo.',
+   meta:'Arriar da bandeira todo dia às 19h',wiki:['Casa Rosada']},
+  {n:4,d:2,name:'Catedral Metropolitana',lat:-34.6075694,lng:-58.3732574,
+   note:'Fachada neoclássica que parece um templo grego. Onde Francisco foi arcebispo.',
+   meta:'Entrada gratuita · troca da guarda a cada 2h',wiki:['Catedral metropolitana de Buenos Aires']},
+  {n:5,d:2,name:'Café Tortoni',lat:-34.6086531,lng:-58.3782121,
+   note:'Café de 1858 na Av. de Mayo, com vitrais e clima de outro século.',
+   meta:'8h–21h · costuma ter fila · tango à noite',wiki:['Café Tortoni']},
+  {n:6,d:2,name:'Palácio Barolo',lat:-34.6095914,lng:-58.3858428,
+   note:'Prédio inspirado na Divina Comédia, com farol no topo e vista da cidade.',
+   meta:'Só com tour guiado · ≈US$ 35–40 · reserve antes',wiki:['Palacio Barolo']},
+  {n:7,d:2,name:'Congresso Nacional',lat:-34.6098208,lng:-58.3926061,
+   note:'Fim da Av. de Mayo, fechando o eixo que começa na Casa Rosada.',
+   meta:'Visitas guiadas gratuitas · a fachada já vale',wiki:['Palacio del Congreso de la Nación Argentina']},
+  {n:8,d:4,name:'Mercado de San Telmo',lat:-34.6193062,lng:-58.37282,
+   note:'Mercado de 1897: comida, antiquários e barracas sob estrutura de ferro.',
+   meta:'Todos os dias, 9h–20h · 15 min a pé do apê',wiki:['Mercado de San Telmo']},
+  {n:9,d:4,name:'Plaza Dorrego',lat:-34.6204914,lng:-58.3717481,
+   note:'Coração de San Telmo. No domingo vira a maior feira de antiguidades da cidade.',
+   meta:'Feira só aos domingos, 10h–17h · tango ao vivo',wiki:['Plaza Dorrego']},
+  {n:10,d:5,name:'Teatro Colón',lat:-34.601152,lng:-58.3833278,
+   note:'Uma das melhores acústicas do mundo. O tour mostra salões, camarotes e o palco.',
+   meta:'Tour ≈US$ 25–35 · reserve online',wiki:['Teatro Colón']},
+  {n:11,d:5,name:'Obelisco',lat:-34.6037014,lng:-58.3816048,
+   note:'O símbolo da cidade, no cruzamento da 9 de Julio com a Corrientes.',
+   meta:'Melhor no fim de tarde · atenção aos bolsos',wiki:['Obelisco de Buenos Aires']},
+  {n:12,d:5,name:'Cemitério da Recoleta',lat:-34.5873639,lng:-58.3929555,
+   note:'Museu a céu aberto de mausoléus, incluindo o de Evita Perón.',
+   meta:'9h–17h · entrada gratuita',wiki:['Cementerio de la Recoleta']},
+  {n:13,d:5,name:'El Ateneo Grand Splendid',lat:-34.5959833,lng:-58.3942285,
+   note:'Teatro de 1919 virado livraria — palco, camarotes e afrescos preservados.',
+   meta:'Seg–sáb 9h–21h · dom a partir das 12h',wiki:['El Ateneo Grand Splendid']},
+  {n:14,d:5,name:'Palermo Soho + shoppings',lat:-34.5889369,lng:-58.4304594,
+   note:'Ruas de boutiques, designers locais e cafés. O melhor ponto de compras.',
+   meta:'Feira de artesanato na Plaza Serrano nos fins de semana',wiki:['Palermo (Buenos Aires)']},
+  {n:15,d:6,name:'Galerías Pacífico',lat:-34.5992496,lng:-58.3747789,
+   note:'Shopping dentro de um prédio Beaux-Arts, com afrescos na cúpula.',
+   meta:'Todos os dias, 10h–21h · praça de alimentação no subsolo',wiki:['Galerías Pacífico']},
+  {n:16,d:6,name:'Calle Florida',lat:-34.5966,lng:-58.3742,
+   note:'Rua de pedestres com lojas e souvenirs, ligando o Microcentro à Plaza San Martín.',
+   meta:'Evite após as 18h30 · ignore os "cambio, cambio"',wiki:['Calle Florida (Buenos Aires)']}
+ ],
+ col:[
+  {n:1,d:3,name:'Puerto de Colonia',lat:-34.4737897,lng:-57.8438151,
+   note:'Onde o Buquebus atraca. Do porto ao centro histórico são ~10 min a pé.',
+   meta:'Chegada sáb 09:45 · saída dom 10:16 (estar 2h antes)',wiki:['Colonia del Sacramento']},
+  {n:2,d:3,name:'Farol de Colônia',lat:-34.4728145,lng:-57.8523031,
+   note:'Construído sobre ruínas de um convento. Do topo se vê todo o casco antigo.',
+   meta:'Sáb 10h–12h e 14h–16h50 · UYU 35 (≈US$0,85)',wiki:['Faro de Colonia del Sacramento','Colonia del Sacramento']},
+  {n:3,d:3,name:'Portón de Campo',lat:-34.4725804,lng:-57.850455,
+   note:'A entrada histórica da cidade murada, com ponte de madeira levadiça.',
+   meta:'Aberto sempre · o ponto de foto mais clássico',wiki:['Colonia del Sacramento']},
+  {n:4,d:3,name:'Calle de los Suspiros',lat:-34.4726593,lng:-57.8511296,
+   note:'Ruazinha de pedra em declive, casinhas coloridas e vista para o rio no fim.',
+   meta:'Linda no fim da tarde, com luz dourada',wiki:['Calle de los Suspiros']},
+  {n:5,d:3,name:'Hotel Los Pinos',lat:-34.4709493,lng:-57.848525,
+   note:'Sua pousada, dentro do casco antigo e perto de tudo.',
+   meta:'Check-in 15h · só escada, dois andares',wiki:['Colonia del Sacramento']},
+  {n:6,d:4,name:'Plaza Mayor',lat:-34.472344,lng:-57.8515628,
+   note:'A praça central do antigo forte português, cercada de árvores e museus.',
+   meta:'Aberta sempre · ótima para a manhã de domingo',wiki:['Colonia del Sacramento']},
+  {n:7,d:4,name:'Basílica do Santíssimo Sacramento',lat:-34.4710947,lng:-57.8507722,
+   note:'Igreja Matriz, uma das mais antigas do Uruguai (paróquia de 1680).',
+   meta:'10h–18h · entrada gratuita',wiki:['Basílica del Santísimo Sacramento (Colonia del Sacramento)','Colonia del Sacramento']},
+  {n:8,d:4,name:'Rambla Costanera',lat:-34.4451649,lng:-57.8578032,
+   note:'Orla à beira do Río de la Plata para uma última caminhada antes da balsa.',
+   meta:'Aberta sempre · vento forte no inverno',wiki:['Colonia del Sacramento']}
+ ]
+};
+
+/* ============ geografia esquemática ============ */
+const GEO={
+ ba:{
+  bounds:{w:-58.452,e:-58.350,n:-34.568,s:-34.638},
+  // costa do Río de la Plata (terra fica a oeste da linha)
+  coast:[[-34.568,-58.398],[-34.574,-58.389],[-34.580,-58.383],[-34.586,-58.377],
+         [-34.592,-58.371],[-34.597,-58.366],[-34.601,-58.361],[-34.606,-58.357],
+         [-34.612,-58.353],[-34.618,-58.350],[-34.626,-58.352],[-34.633,-58.356],[-34.638,-58.360]],
+  parks:[
+    {c:[-34.5745,-58.4155],rx:.0125,ry:.0072,rot:12},   // Bosques de Palermo
+    {c:[-34.5810,-58.4290],rx:.0072,ry:.0042,rot:-8},   // Palermo (Rosedal/campos)
+    {c:[-34.5865,-58.3935],rx:.0040,ry:.0026,rot:10},   // Recoleta
+    {c:[-34.5952,-58.3735],rx:.0035,ry:.0055,rot:-14},  // Retiro / San Martín
+    {c:[-34.6115,-58.3555],rx:.0055,ry:.0105,rot:-6},   // Reserva Ecológica
+    {c:[-34.6275,-58.3695],rx:.0030,ry:.0022,rot:0},    // Parque Lezama
+    {c:[-34.6095,-58.3935],rx:.0030,ry:.0022,rot:0}     // Congreso
+  ],
+  // avenidas (lat,lng → lat,lng)
+  aves:[
+    [[-34.5905,-58.4470],[-34.6215,-58.3690]],  // Av. Rivadavia (eixo O-L)
+    [[-34.5940,-58.4460],[-34.6250,-58.3720]],  // Av. Corrientes
+    [[-34.5875,-58.4440],[-34.6180,-58.3660]],  // Av. Santa Fe / Leandro Alem
+    [[-34.5955,-58.3745],[-34.6290,-58.3810]],  // Av. 9 de Julio
+    [[-34.6095,-58.3930],[-34.6082,-58.3706]],  // Av. de Mayo (Congresso→Casa Rosada)
+    [[-34.5735,-58.4130],[-34.6120,-58.3560]],  // Av. Libertador / costeira
+    [[-34.5880,-58.4000],[-34.6320,-58.3880]]   // Av. Callao / Entre Ríos
+  ],
+  hoods:[
+    {p:[-34.5800,-58.4270],t:'PALERMO',s:15},
+    {p:[-34.5905,-58.4310],t:'PALERMO SOHO',s:10},
+    {p:[-34.5850,-58.4020],t:'RECOLETA',s:13},
+    {p:[-34.5925,-58.3805],t:'RETIRO',s:11},
+    {p:[-34.6135,-58.3625],t:'PUERTO MADERO',s:11},
+    {p:[-34.6060,-58.4010],t:'CONGRESO',s:11.5},
+    {p:[-34.6035,-58.3900],t:'BALVANERA',s:10},
+    {p:[-34.6045,-58.3745],t:'MICROCENTRO',s:10.5},
+    {p:[-34.6135,-58.3785],t:'MONSERRAT',s:11},
+    {p:[-34.6235,-58.3760],t:'SAN TELMO',s:12.5},
+    {p:[-34.6320,-58.3670],t:'LA BOCA',s:11}
+  ],
+  city:{p:[-34.6000,-58.4200],t:'BUENOS AIRES',s:22},
+  water:[{p:[-34.5860,-58.3620],t:'RÍO DE LA PLATA',s:12,rot:36}],
+  grid:{angle:-31,step:.0022}
+ },
+ col:{
+  bounds:{w:-57.872,e:-57.830,n:-34.4400,s:-34.4880},
+  // península: terra a leste, água em volta da ponta oeste
+  land:[[-34.4400,-57.8455],[-34.4400,-57.830],[-34.4880,-57.830],[-34.4880,-57.8525],
+        [-34.4800,-57.8575],[-34.4745,-57.8615],[-34.4700,-57.8600],[-34.4655,-57.8565],
+        [-34.4560,-57.8560],[-34.4480,-57.8510]],
+  parks:[
+    {c:[-34.4712,-57.8535],rx:.0016,ry:.0011,rot:0},
+    {c:[-34.4762,-57.8500],rx:.0014,ry:.0010,rot:0},
+    {c:[-34.4690,-57.8455],rx:.0018,ry:.0012,rot:0}
+  ],
+  aves:[
+    [[-34.4700,-57.8580],[-34.4715,-57.8380]],   // Av. Gral Flores
+    [[-34.4745,-57.8560],[-34.4760,-57.8380]],
+    [[-34.4690,-57.8520],[-34.4790,-57.8480]]
+  ],
+  hoods:[
+    {p:[-34.4742,-57.8560],t:'BARRIO HISTÓRICO',s:10},
+    {p:[-34.4695,-57.8430],t:'CENTRO',s:10},
+    {p:[-34.4790,-57.8460],t:'RAMBLA SUL',s:9},
+    {p:[-34.4500,-57.8480],t:'RAMBLA NORTE',s:9}
+  ],
+  city:{p:[-34.4620,-57.8380],t:'COLÔNIA',s:16},
+  water:[{p:[-34.4600,-57.8640],t:'RÍO DE LA PLATA',s:10,rot:-28}],
+  grid:{angle:-18,step:.0009}
+ }
+};
+
+/* ============ estado ============ */
+let city='ba', scale=1, tx=0, ty=0, W=1000, H=700, act=null;
+const cache={};
+const stage=document.getElementById('stage'),
+      svg=document.getElementById('base'),
+      pins=document.getElementById('pins'),
+      pop=document.getElementById('pop'),
+      popin=document.getElementById('popin');
+
+const B = () => GEO[city].bounds;
+function proj(lat,lng){
+  const b=B(), cos=Math.cos(Math.PI*(b.n+b.s)/360);
+  const pw=(b.e-b.w)*cos, ph=(b.n-b.s);
+  const H2 = W*ph/pw;
+  return {x:(lng-b.w)/(b.e-b.w)*W, y:(b.n-lat)/(b.n-b.s)*H2, H2};
+}
+function mapH(){ return proj(B().n,B().w).H2; }
+
+/* ============ desenho do mapa base ============ */
+const NS='http://www.w3.org/2000/svg';
+function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;}
+
+function drawBase(){
+  const g=GEO[city]; W=1000; H=mapH();
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+  svg.innerHTML='';
+
+  const world=el('g',{id:'world'});
+  svg.appendChild(world);
+
+  // água (fundo)
+  world.appendChild(el('rect',{x:-W,y:-H,width:W*3,height:H*3,fill:'var(--water)'}));
+
+  // terra
+  let landPts;
+  if(g.land){ landPts=g.land.map(p=>proj(p[0],p[1])); }
+  else{
+    const c=g.coast.map(p=>proj(p[0],p[1]));
+    landPts=[{x:-40,y:-40},...c.map(p=>({x:p.x,y:p.y})),{x:-40,y:H+40}];
+    // fecha a oeste
+    landPts=[{x:-40,y:-40},...c,{x:c[c.length-1].x,y:H+40},{x:-40,y:H+40}];
+  }
+  const dLand='M'+landPts.map(p=>`${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')+'Z';
+  world.appendChild(el('path',{d:dLand,fill:'var(--land)'}));
+
+  // clip da terra p/ ruas
+  const defs=el('defs',{}); const cp=el('clipPath',{id:'landclip'});
+  cp.appendChild(el('path',{d:dLand})); defs.appendChild(cp); world.appendChild(defs);
+
+  const streets=el('g',{'clip-path':'url(#landclip)'});
+  world.appendChild(streets);
+
+  // malha de ruas (duas famílias perpendiculares, rotacionadas)
+  const b=B(), a=g.grid.angle*Math.PI/180, st=g.grid.step;
+  const cx=W/2, cy=H/2, R=Math.max(W,H)*1.2;
+  const rot=(x,y)=>({x:cx+(x-cx)*Math.cos(a)-(y-cy)*Math.sin(a),
+                     y:cy+(x-cx)*Math.sin(a)+(y-cy)*Math.cos(a)});
+  const stepPx = st/(b.e-b.w)*W;
+  for(let i=-R;i<=R;i+=stepPx){
+    let p1=rot(cx+i,cy-R), p2=rot(cx+i,cy+R);
+    streets.appendChild(el('line',{x1:p1.x,y1:p1.y,x2:p2.x,y2:p2.y,stroke:'var(--road)','stroke-width':.9}));
+    let q1=rot(cx-R,cy+i), q2=rot(cx+R,cy+i);
+    streets.appendChild(el('line',{x1:q1.x,y1:q1.y,x2:q2.x,y2:q2.y,stroke:'var(--road)','stroke-width':.9}));
+  }
+
+  // parques
+  g.parks.forEach(pk=>{
+    const c=proj(pk.c[0],pk.c[1]);
+    const rx=pk.rx/(b.e-b.w)*W, ry=pk.ry/(b.n-b.s)*H;
+    const e=el('ellipse',{cx:c.x,cy:c.y,rx:rx,ry:ry,fill:'var(--park)',opacity:.9});
+    e.setAttribute('transform',`rotate(${pk.rot} ${c.x} ${c.y})`);
+    streets.appendChild(e);
+  });
+
+  // avenidas
+  g.aves.forEach(av=>{
+    const p1=proj(av[0][0],av[0][1]), p2=proj(av[1][0],av[1][1]);
+    streets.appendChild(el('line',{x1:p1.x,y1:p1.y,x2:p2.x,y2:p2.y,
+      stroke:'var(--road2)','stroke-width':2.4,'stroke-linecap':'round'}));
+  });
+
+  // rótulos
+  const labs=el('g',{id:'labs'});
+  world.appendChild(labs);
+  const mk=(o,cls,weight,color)=>{
+    const p=proj(o.p[0],o.p[1]);
+    const t=el('text',{x:p.x,y:p.y,'text-anchor':'middle','dominant-baseline':'middle',
+      fill:color,'font-size':o.s,'font-weight':weight,'letter-spacing':1.4,
+      'font-family':'-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif'});
+    t.setAttribute('class',cls);
+    t.setAttribute('data-s',o.s);
+    t.textContent=o.t;
+    labs.appendChild(t);
+  };
+  // contorno suave da costa
+  world.appendChild(el('path',{d:dLand,fill:'none',stroke:'#1E2E44','stroke-width':1.6}));
+
+  g.hoods.forEach(h=>mk(h,'lab','700','var(--hood)'));
+  mk(g.city,'lab','800','#E8EEF6');
+  (g.water||[]).forEach(w=>{
+    const p=proj(w.p[0],w.p[1]);
+    const t=el('text',{x:p.x,y:p.y,'text-anchor':'middle','dominant-baseline':'middle',
+      fill:'#3C5675','font-size':w.s,'font-weight':'600','letter-spacing':2.4,'font-style':'italic',
+      'font-family':'-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif',
+      transform:`rotate(${w.rot||0} ${p.x} ${p.y})`});
+    t.setAttribute('class','lab'); t.setAttribute('data-s',w.s); t.textContent=w.t;
+    labs.appendChild(t);
+  });
+
+  applyTransform();
+}
+
+/* ============ transform / pan-zoom ============ */
+function applyTransform(){
+  const world=svg.querySelector('#world');
+  if(world) world.setAttribute('transform',`translate(${tx} ${ty}) scale(${scale})`);
+  // rótulos com tamanho estável
+  svg.querySelectorAll('.lab').forEach(t=>{
+    const base=+t.getAttribute('data-s');
+    t.setAttribute('font-size', (base/Math.pow(scale,.75)).toFixed(2));
+  });
+  placePins();
+}
+
+function stageBox(){ return stage.getBoundingClientRect(); }
+// converte coords do viewBox p/ pixels de tela
+function toScreen(x,y){
+  const r=stageBox(), vb=W, vh=mapH();
+  const s=Math.min(r.width/vb, r.height/vh);       // preserveAspectRatio meet
+  const ox=(r.width - vb*s)/2, oy=(r.height - vh*s)/2;
+  return {x:ox+(x*scale+tx)*s, y:oy+(y*scale+ty)*s};
+}
+
+function placePins(){
+  PLACES[city].forEach(p=>{
+    const d=document.getElementById('pin-'+p.n);
+    if(!d) return;
+    const c=proj(p.lat,p.lng), s=toScreen(c.x,c.y);
+    d.style.left=s.x+'px'; d.style.top=s.y+'px';
+  });
+  if(act) positionPop(act);
+}
+
+const HOME={ba:{lat:-34.6035,lng:-58.3960,s:1}, col:{lat:-34.4722,lng:-57.8515,s:3.2}};
+function centerOn(lat,lng,ns){
+  const r=stageBox(), vh=mapH(), sc=Math.min(r.width/W, r.height/vh);
+  const ox=(r.width-W*sc)/2, oy=(r.height-vh*sc)/2;
+  const c=proj(lat,lng);
+  scale=ns;
+  tx=((r.width/2-ox)/sc)-c.x*scale;
+  ty=((r.height/2-oy)/sc)-c.y*scale;
+  applyTransform();
+}
+function goHome(){ const h=HOME[city]; centerOn(h.lat,h.lng,h.s); }
+
+function zoomAt(f, cx, cy){
+  const r=stageBox(), vb=W, vh=mapH();
+  const sc=Math.min(r.width/vb, r.height/vh);
+  const ox=(r.width-vb*sc)/2, oy=(r.height-vh*sc)/2;
+  // ponto do mundo sob o cursor
+  const wx=((cx-ox)/sc - tx)/scale, wy=((cy-oy)/sc - ty)/scale;
+  const ns=Math.min(6, Math.max(.75, scale*f));
+  tx += wx*(scale-ns); ty += wy*(scale-ns);
+  scale=ns; applyTransform();
+}
+
+let drag=false, lx=0, ly=0, moved=false;
+stage.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.pin')||e.target.closest('#pop')||e.target.closest('#ctl'))return;
+  drag=true; moved=false; lx=e.clientX; ly=e.clientY; stage.classList.add('drag');
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const r=stageBox(), sc=Math.min(r.width/W, r.height/mapH());
+  tx+=(e.clientX-lx)/sc; ty+=(e.clientY-ly)/sc;
+  lx=e.clientX; ly=e.clientY; moved=true; applyTransform();
+});
+stage.addEventListener('pointerup',e=>{drag=false;stage.classList.remove('drag');});
+stage.addEventListener('pointercancel',()=>{drag=false;stage.classList.remove('drag');});
+stage.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const r=stageBox();
+  zoomAt(e.deltaY<0?1.18:1/1.18, e.clientX-r.left, e.clientY-r.top);
+},{passive:false});
+
+document.getElementById('zin').onclick =()=>{const r=stageBox();zoomAt(1.3,r.width/2,r.height/2);};
+document.getElementById('zout').onclick=()=>{const r=stageBox();zoomAt(1/1.3,r.width/2,r.height/2);};
+document.getElementById('zres').onclick=()=>{closePop();goHome();};
+
+/* ============ fotos ============ */
+const BAD=/(commons|logo|icon|flag|bandera|escudo|coat|map|mapa|location|locator|svg|ogg|webm|disambig|wikimedia|question|edit|ambox|cscr|padlock)/i;
+
+function okUrl(u){ return /\.(jpe?g|png)$/i.test(u.split('?')[0]); }
+
+// 1ª tentativa: action API com origin=* (CORS liberado pela Wikipédia)
+async function viaActionApi(lang,title){
+  const url=`https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*`+
+    `&generator=images&gimlimit=15&titles=${encodeURIComponent(title)}`+
+    `&prop=imageinfo&iiprop=url&iiurlwidth=640`;
+  const r=await fetch(url,{mode:'cors'});
+  if(!r.ok) throw 0;
+  const j=await r.json();
+  const pages=(j.query&&j.query.pages)?Object.values(j.query.pages):[];
+  return pages.map(p=>{
+    const t=p.title||'', ii=(p.imageinfo||[])[0];
+    if(!ii||BAD.test(t))return null;
+    return ii.thumburl||ii.url;
+  }).filter(u=>u&&okUrl(u));
+}
+
+// 2ª tentativa: REST media-list
+async function viaRest(lang,title){
+  const r=await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/media-list/${encodeURIComponent(title)}`);
+  if(!r.ok) throw 0;
+  const j=await r.json();
+  return (j.items||[]).map(it=>{
+    if(it.type!=='image'||!it.srcset||!it.srcset.length)return null;
+    if(BAD.test(it.title||''))return null;
+    let s=it.srcset[0].src;
+    if(s.startsWith('//'))s='https:'+s;
+    return s.replace(/\/\d+px-/,'/640px-');
+  }).filter(u=>u&&okUrl(u));
+}
+
+async function fetchImgs(titles){
+  const key=titles.join('|');
+  if(cache[key]) return cache[key];
+  const out=[];
+  for(const t of titles){
+    for(const lang of ['es','pt','en']){
+      if(out.length>=3) break;
+      for(const fn of [viaActionApi,viaRest]){
+        if(out.length>=3) break;
+        try{
+          const got=await fn(lang,t);
+          got.forEach(u=>{ if(out.length<3 && !out.includes(u)) out.push(u); });
+          if(got.length) break;
+        }catch(e){ /* tenta o próximo método/idioma */ }
+      }
+    }
+    if(out.length>=3) break;
+  }
+  if(out.length) cache[key]=out;
+  return out;
+}
+const ICON_IMG=`<svg width="30" height="30" viewBox="0 0 24 24" fill="none"
+  stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/>
+  <circle cx="8.5" cy="10" r="1.6"/><path d="M21 16l-5-5-4 4-2-2-4 4"/></svg>`;
+const PH_LOAD=`<div class="ph">${ICON_IMG}<span>Carregando fotos…</span></div>`;
+const PH_FAIL=`<div class="ph">${ICON_IMG}<span>Não consegui carregar as fotos aqui.<br>
+  Baixe o arquivo e abra no navegador.</span>
+  <button class="retry" id="retry">Tentar de novo</button></div>`;
+
+async function buildCar(p){
+  const box=document.getElementById('car');
+  if(!box)return;
+  box.innerHTML=`<div class="slides"><div class="slide">${PH_LOAD}</div></div>`;
+  let imgs=[];
+  try{ imgs=await fetchImgs(p.wiki); }catch(e){ imgs=[]; }
+  if(!document.getElementById('car'))return;              // popup já fechou
+  if(act!==p)return;                                       // trocou de ponto
+  if(!imgs.length){
+    box.innerHTML=`<div class="slides"><div class="slide">${PH_FAIL}</div></div>`;
+    const rb=document.getElementById('retry');
+    if(rb) rb.onclick=e=>{e.stopPropagation();delete cache[p.wiki.join('|')];buildCar(p);};
+    return;
+  }
+  box.innerHTML=`<div class="slides">${imgs.map(u=>
+      `<div class="slide"><img src="${u}" alt="${p.name}" loading="lazy"></div>`).join('')}</div>`+
+    (imgs.length>1?`<button class="arw l">‹</button><button class="arw r">›</button>
+     <div class="dots">${imgs.map((_,i)=>`<div class="dt${i?'':' on'}"></div>`).join('')}</div>`:'');
+  if(imgs.length<2)return;
+  const sl=box.querySelector('.slides'), dots=[...box.querySelectorAll('.dt')];
+  let i=0; const go=k=>{i=(k+imgs.length)%imgs.length;
+    sl.style.transform=`translateX(-${i*100}%)`;
+    dots.forEach((d,x)=>d.classList.toggle('on',x===i));};
+  box.querySelector('.arw.l').onclick=e=>{e.stopPropagation();go(i-1);};
+  box.querySelector('.arw.r').onclick=e=>{e.stopPropagation();go(i+1);};
+  dots.forEach((d,x)=>d.onclick=e=>{e.stopPropagation();go(x);});
+}
+
+/* ============ popup ============ */
+function positionPop(p){
+  const c=proj(p.lat,p.lng), s=toScreen(c.x,c.y), r=stageBox();
+  const w=pop.offsetWidth||272, h=pop.offsetHeight||300;
+  let x=s.x-w/2, y=s.y-h-20;
+  if(y<8) y=s.y+22;
+  x=Math.max(8,Math.min(x,r.width-w-8));
+  y=Math.max(8,Math.min(y,r.height-h-8));
+  pop.style.left=x+'px'; pop.style.top=y+'px';
+}
+function openPop(p){
+  act=p;
+  popin.innerHTML=`<div class="car" id="car"><div class="slides"><div class="slide">${PH_LOAD}</div></div></div>
+    <div class="body"><span class="badge" style="background:${DAYS[p.d].c}">DIA ${p.d}</span>
+    <h3>${p.name}</h3><p>${p.note}</p>
+    ${p.meta?`<div class="meta"><b>i</b><span>${p.meta}</span></div>`:''}</div>`;
+  pop.classList.add('show');
+  positionPop(p);
+  buildCar(p);
+  document.querySelectorAll('.pin').forEach(d=>d.classList.toggle('on',d.id==='pin-'+p.n));
+  document.querySelectorAll('.item').forEach(el=>el.classList.toggle('active',el.dataset.n===String(p.n)));
+}
+function closePop(){
+  act=null; pop.classList.remove('show');
+  document.querySelectorAll('.pin').forEach(d=>d.classList.remove('on'));
+  document.querySelectorAll('.item').forEach(el=>el.classList.remove('active'));
+}
+document.getElementById('close').onclick=closePop;
+
+/* ============ render ============ */
+const HOME_SVG=`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff"
+  stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 10.6 12 3l9 7.6"/><path d="M5.5 9.4V20h13V9.4"/><path d="M10 20v-5h4v5"/></svg>`;
+
+function render(){
+  drawBase();
+  pins.innerHTML='';
+  PLACES[city].forEach(p=>{
+    const d=document.createElement('div');
+    d.className='pin'; d.id='pin-'+p.n;
+    d.style.background=DAYS[p.d].c;
+    if(p.icon==='home'){ d.innerHTML=HOME_SVG; d.classList.add('home'); }
+    else d.textContent=p.n;
+    d.onclick=ev=>{ev.stopPropagation();openPop(p);};
+    pins.appendChild(d);
+  });
+
+  const byDay={};
+  PLACES[city].forEach(p=>(byDay[p.d]=byDay[p.d]||[]).push(p));
+  document.getElementById('legend').innerHTML=Object.keys(byDay).sort().map(d=>`
+    <div class="daygrp">
+      <div class="dayhead"><div class="dot" style="background:${DAYS[d].c}"></div><span>${DAYS[d].label}</span></div>
+      ${byDay[d].map(p=>`<div class="item" data-n="${p.n}">
+        <div class="num" style="background:${DAYS[p.d].c}">${p.icon==='home'
+          ? `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#fff" stroke-width="2.2"
+               stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.6 12 3l9 7.6"/>
+               <path d="M5.5 9.4V20h13V9.4"/><path d="M10 20v-5h4v5"/></svg>`
+          : p.n}</div>
+        <div class="nm">${p.name}</div></div>`).join('')}
+    </div>`).join('');
+
+  document.querySelectorAll('.item').forEach(elm=>{
+    elm.onclick=()=>{
+      const p=PLACES[city].find(z=>String(z.n)===elm.dataset.n);
+      if(!p)return;
+      centerOn(p.lat,p.lng,Math.max(scale, city==='col'?5:2.4));
+      openPop(p);
+      if(innerWidth<=820) document.getElementById('side').classList.remove('open');
+    };
+  });
+  applyTransform();
+}
+
+document.querySelectorAll('.tab').forEach(t=>{
+  t.onclick=()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+    t.classList.add('on'); city=t.dataset.city;
+    closePop(); render(); goHome();
+  };
+});
+const side=document.getElementById('side');
+document.getElementById('burger').onclick=()=>side.classList.toggle('open');
+document.getElementById('grip').onclick=()=>side.classList.toggle('open');
+addEventListener('resize',()=>{applyTransform();});
+
+render(); goHome();
+</script>
+</body>
+</html>
